@@ -27,7 +27,7 @@
   "update": {
     "version_code": 1,
     "version_name": "1.0.0",
-    "apk_url": "https://github.com/tank999999999/weimi-tv/releases/latest",
+    "apk_url": "https://github.com/tank9999999999/weimi-tv/releases/latest",
     "force": false,
     "changelog": "首个版本：首页推荐、分类、搜索、收藏、历史、倍速播放、远程配置热更新。"
   }
