@@ -10,7 +10,7 @@
 ///  注意：仓库必须是 public，否则 raw 链接需要 token，APP 拉不到。
 class Env {
   /// ↓↓↓ 改这里 ↓↓↓
-  static const String ghUser = 'tank999999999';
+  static const String ghUser = 'tank9999999999';
   static const String ghRepo = 'weimi-tv';
   static const String ghBranch = 'main';
 
