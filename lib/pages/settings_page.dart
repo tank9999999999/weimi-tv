@@ -7,6 +7,7 @@ import '../core/storage.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 
+/// 设置与更新（按需求：去掉「内置配置」和「资源线路」两块）
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -18,6 +19,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _refreshing = false;
 
   Future<void> _refreshConfig() async {
+    if (_refreshing) return;
     setState(() => _refreshing = true);
     final bool ok = await ConfigRepository.instance.refresh();
     if (!mounted) return;
@@ -28,15 +30,14 @@ class _SettingsPageState extends State<SettingsPage> {
         status: ConfigRepository.instance.status,
         at: ConfigRepository.instance.fetchedAt,
       );
-      toast(context, '配置已更新（${AppState.i.config.sites.length} 条线路）');
+      if (mounted) toast(context, '配置已更新（${AppState.i.siteCount} 个资源站）');
     } else {
-      toast(context, '配置拉取失败，请检查 GitHub 仓库是否为 public');
+      if (mounted) toast(context, '拉取失败：检查仓库是否 public，或换个网络');
     }
-    setState(() {});
   }
 
   void _checkUpdate() {
-    final u = AppState.i.config.update;
+    final UpdateInfo u = AppState.i.config.update;
     if (!u.hasNew) {
       showDialog<void>(
         context: context,
@@ -98,112 +99,28 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final sites = AppState.i.config.sites;
     return Scaffold(
       appBar: AppBar(title: const Text('设置与更新')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 30),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 30),
         children: <Widget>[
-          _section('远程配置'),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: kCard,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Icon(
-                      AppState.i.configStatus.startsWith('远程')
-                          ? Icons.cloud_done_outlined
-                          : Icons.cloud_off_outlined,
-                      size: 18,
-                      color: AppState.i.configStatus.startsWith('远程')
-                          ? kAccent
-                          : Colors.white38,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        AppState.i.configStatus,
-                        style: const TextStyle(
-                            fontSize: 12.5, color: Colors.white70),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'GitHub：${Env.ghUser}/${Env.ghRepo}@${Env.ghBranch}\n${Env.configPath}',
-                  style: const TextStyle(
-                      fontSize: 10.5, height: 1.6, color: Colors.white30),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _refreshing ? null : _refreshConfig,
-                    icon: _refreshing
-                        ? const SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white),
-                          )
-                        : const Icon(Icons.sync_rounded, size: 17),
-                    label: Text(_refreshing ? '正在拉取…' : '立即从 GitHub 拉取最新配置'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kAccent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          _section('资源线路（${sites.length}）'),
-          for (int i = 0; i < sites.length; i++)
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              title: Text(sites[i].name,
-                  style: const TextStyle(fontSize: 13.5, color: Colors.white)),
-              subtitle: Text(
-                sites[i].api,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10.5, color: Colors.white30),
-              ),
-              trailing: i == AppState.i.siteIndex
-                  ? const Icon(Icons.check_circle, color: kAccent, size: 20)
-                  : const Icon(Icons.radio_button_unchecked,
-                      color: Colors.white24, size: 18),
-              onTap: () async {
-                AppState.i.setSite(i);
-                await ConfigRepository.instance.saveSiteIndex(i);
-                if (mounted) setState(() {});
-              },
-            ),
-          const SizedBox(height: 20),
-          _section('应用'),
+          _tile(Icons.sync_rounded, '刷新远程配置',
+              _refreshing ? '正在从 GitHub 拉取…' : '改完 config.json 后可手动刷一次', _refreshConfig),
           _tile(Icons.system_update_alt_rounded, '检查更新',
               '当前 v${Env.appVersion}', _checkUpdate),
-          _tile(Icons.cleaning_services_outlined, '清除观看历史', '', () async {
+          _tile(Icons.cleaning_services_outlined, '清除观看历史', '只删本地记录', () async {
             await Store.clearHistory();
             if (mounted) toast(context, '观看历史已清除');
           }),
           _tile(Icons.info_outline, '版本信息', 'build ${Env.versionCode}', () {}),
-          const SizedBox(height: 24),
-          const Center(
+          const SizedBox(height: 26),
+          Center(
             child: Text(
-              '接口来自苹果CMS V10 JSON API\n所有配置均可通过 GitHub 远程修改',
+              '${AppState.i.siteCount} 个资源站 · ${AppState.i.configStatus}\n'
+              '接口数据由第三方采集站提供',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 10.5, height: 1.7, color: Colors.white24),
+              style: const TextStyle(
+                  fontSize: 10.5, height: 1.7, color: Colors.white24),
             ),
           ),
         ],
@@ -211,27 +128,15 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _section(String t) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-        child: Text(
-          t,
-          style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: Colors.white38),
-        ),
-      );
-
-  Widget _tile(IconData icon, String title, String subtitle, VoidCallback onTap) {
+  Widget _tile(
+      IconData icon, String title, String subtitle, VoidCallback onTap) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
       leading: Icon(icon, size: 21, color: Colors.white70),
-      title: Text(title,
-          style: const TextStyle(fontSize: 13.5, color: Colors.white)),
-      subtitle: subtitle.isEmpty
-          ? null
-          : Text(subtitle,
-              style: const TextStyle(fontSize: 11, color: Colors.white30)),
+      title:
+          Text(title, style: const TextStyle(fontSize: 13.5, color: Colors.white)),
+      subtitle: Text(subtitle,
+          style: const TextStyle(fontSize: 11, color: Colors.white30)),
       trailing: const Icon(Icons.chevron_right, color: Colors.white24, size: 20),
       onTap: onTap,
     );

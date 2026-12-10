@@ -7,13 +7,12 @@ import '../core/models.dart';
 import '../core/storage.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
-import 'category_page.dart';
 import 'detail_page.dart';
 import 'favorites_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 
-/// 底部导航壳子
+/// 底部导航：首页 / 收藏 / 我的
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -29,7 +28,6 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       const HomePage(),
-      const CategoryPage(),
       FavoritesPage(key: ValueKey<int>(_favEpoch)),
       const MinePage(),
     ];
@@ -39,18 +37,13 @@ class _MainShellState extends State<MainShell> {
         currentIndex: _index,
         onTap: (int i) => setState(() {
           _index = i;
-          if (i == 2) _favEpoch++;
+          if (i == 1) _favEpoch++;
         }),
         items: const <BottomNavigationBarItem>[
           BottomNavigationBarItem(
             icon: Icon(Icons.home_outlined),
             activeIcon: Icon(Icons.home_rounded),
             label: '首页',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.grid_view_outlined),
-            activeIcon: Icon(Icons.grid_view_rounded),
-            label: '分类',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.favorite_border),
@@ -68,27 +61,249 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-class HomePage extends StatefulWidget {
+/// 首页：顶部 首页 / 如意资源 / 维秘资源 三栏
+class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  Widget build(BuildContext context) {
+    final sites = AppState.i.config.sites;
+    final int tabCount = 1 + (sites.isEmpty ? 0 : sites.length);
+    final List<Widget> tabs = <Widget>[
+      const Tab(text: '首页'),
+      for (final SiteConfig s in sites) Tab(text: s.name),
+    ];
+    final List<Widget> views = <Widget>[
+      const LatestFeed(),
+      for (int i = 0; i < sites.length; i++) SiteFeed(siteIndex: i),
+    ];
+
+    return DefaultTabController(
+      key: ValueKey<int>(tabCount),
+      length: tabCount,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(AppState.i.config.appName),
+          actions: <Widget>[
+            IconButton(
+              tooltip: '搜索',
+              icon: const Icon(Icons.search_rounded),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SearchPage()),
+              ),
+            ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(42),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                padding: const EdgeInsets.only(left: 8),
+                indicatorSize: TabBarIndicatorSize.label,
+                indicatorColor: kAccent,
+                labelColor: Colors.white,
+                unselectedLabelColor: Colors.white54,
+                labelStyle:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                unselectedLabelStyle: const TextStyle(fontSize: 14),
+                tabs: tabs,
+              ),
+            ),
+          ),
+        ),
+        body: TabBarView(children: views),
+      ),
+    );
+  }
 }
 
-class _HomePageState extends State<HomePage> {
+/// 首页栏：两个资源站最新内容混合推荐
+class LatestFeed extends StatefulWidget {
+  const LatestFeed({super.key});
+
+  @override
+  State<LatestFeed> createState() => _LatestFeedState();
+}
+
+class _FeedItem {
+  const _FeedItem(this.vod, this.site);
+  final Vod vod;
+  final int site;
+}
+
+class _LatestFeedState extends State<LatestFeed> {
+  final List<_FeedItem> _items = <_FeedItem>[];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<List<Vod>> _one(int index) async {
+    try {
+      final VodPage p =
+          await AppState.i.apiOf(index).fetchPage(page: 1, limit: 20);
+      return p.list;
+    } catch (_) {
+      return <Vod>[];
+    }
+  }
+
+  Future<void> _load() async {
+    if (mounted) setState(() => _loading = true);
+    final int n = AppState.i.siteCount;
+    final lists = await Future.wait(<Future<List<Vod>>>[
+      for (int i = 0; i < n; i++) _one(i),
+    ]);
+    if (!mounted) return;
+
+    final merged = <_FeedItem>[];
+    int maxLen = 0;
+    for (final l in lists) {
+      if (l.length > maxLen) maxLen = l.length;
+    }
+    for (int k = 0; k < maxLen; k++) {
+      for (int i = 0; i < lists.length; i++) {
+        if (k < lists[i].length) merged.add(_FeedItem(lists[i][k], i));
+      }
+    }
+
+    setState(() {
+      _items
+        ..clear()
+        ..addAll(merged);
+      _loading = false;
+      _error = merged.isEmpty ? '两个资源站都没有返回数据，检查一下网络' : null;
+    });
+  }
+
+  void _open(int index) {
+    if (index < 0 || index >= _items.length) return;
+    final _FeedItem it = _items[index];
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DetailPage(vod: it.vod, siteIndex: it.site),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notice = AppState.i.config.notice;
+    final vods = <Vod>[for (final e in _items) e.vod];
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: <Widget>[
+          if (notice.trim().isNotEmpty)
+            SliverToBoxAdapter(
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: kAccent.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: kAccent.withOpacity(0.25)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Icon(Icons.campaign_outlined, size: 16, color: kAccent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        notice,
+                        style: const TextStyle(
+                            fontSize: 12, color: Colors.white70, height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+              child: Row(
+                children: <Widget>[
+                  Text(
+                    '最新推荐',
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white),
+                  ),
+                  Spacer(),
+                  Text('下拉刷新',
+                      style: TextStyle(fontSize: 11, color: Colors.white24)),
+                ],
+              ),
+            ),
+          ),
+          if (_loading)
+            const SliverToBoxAdapter(child: LoadingView(text: '正在聚合两个资源站…'))
+          else if (_error != null)
+            SliverToBoxAdapter(child: ErrorView(message: _error!, onRetry: _load))
+          else if (vods.isEmpty)
+            const SliverToBoxAdapter(child: EmptyView(text: '暂无内容'))
+          else
+            vodSliverGrid(vods, onTap: (Vod _) {}, onTapIndex: _open),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 28),
+              child: Center(
+                child: Text(
+                  _loading ? '' : '想看分类就切到上面两个资源站',
+                  style: const TextStyle(fontSize: 11, color: Colors.white24),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 单个资源站：顶部二级分类 + 内容列表
+class SiteFeed extends StatefulWidget {
+  const SiteFeed({super.key, required this.siteIndex});
+
+  final int siteIndex;
+
+  @override
+  State<SiteFeed> createState() => _SiteFeedState();
+}
+
+class _SiteFeedState extends State<SiteFeed> {
   final List<Vod> _items = <Vod>[];
   final ScrollController _sc = ScrollController();
+  List<VodClass> _cats = <VodClass>[];
+  int _typeId = 0;
   bool _loading = false;
   bool _first = true;
   String? _error;
   int _page = 1;
   int _pageCount = 1;
 
+  ApiClient get _api => AppState.i.apiOf(widget.siteIndex);
+
   @override
   void initState() {
     super.initState();
     _sc.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadCats();
+      _reload();
+    });
   }
 
   @override
@@ -100,8 +315,19 @@ class _HomePageState extends State<HomePage> {
 
   void _onScroll() {
     if (!_sc.hasClients) return;
-    if (_sc.position.pixels >= _sc.position.maxScrollExtent - 480) {
+    if (_sc.position.pixels >= _sc.position.maxScrollExtent - 420) {
       _loadMore();
+    }
+  }
+
+  Future<void> _loadCats() async {
+    try {
+      final all = await _api.fetchClasses();
+      final subs = all.where((VodClass c) => c.pid != 0).toList();
+      if (!mounted) return;
+      setState(() => _cats = subs.isEmpty ? all : subs);
+    } catch (_) {
+      // 分类拿不到不影响列表
     }
   }
 
@@ -113,7 +339,11 @@ class _HomePageState extends State<HomePage> {
       _page = 1;
     });
     try {
-      final res = await AppState.i.api.fetchPage(page: 1, limit: 24);
+      final res = await _api.fetchPage(
+        typeId: _typeId > 0 ? _typeId : null,
+        page: 1,
+        limit: 24,
+      );
       if (!mounted) return;
       setState(() {
         _items
@@ -142,12 +372,15 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadMore() async {
-    if (_loading) return;
-    if (_page >= _pageCount) return;
+    if (_loading || _page >= _pageCount) return;
     setState(() => _loading = true);
     try {
       final int next = _page + 1;
-      final res = await AppState.i.api.fetchPage(page: next, limit: 24);
+      final res = await _api.fetchPage(
+        typeId: _typeId > 0 ? _typeId : null,
+        page: next,
+        limit: 24,
+      );
       if (!mounted) return;
       setState(() {
         _items.addAll(res.list);
@@ -161,119 +394,110 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _openDetail(Vod v) {
+  void _open(Vod v) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => DetailPage(vod: v)),
+      MaterialPageRoute<void>(
+        builder: (_) => DetailPage(vod: v, siteIndex: widget.siteIndex),
+      ),
+    );
+  }
+
+  Widget _catBar() {
+    final int count = _cats.length + 1;
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+        itemCount: count,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (BuildContext ctx, int i) {
+          final bool isAll = i == 0;
+          final int id = isAll ? 0 : _cats[i - 1].id;
+          final String label = isAll ? '全部' : _cats[i - 1].name;
+          final bool sel = id == _typeId;
+          return GestureDetector(
+            onTap: () {
+              if (_typeId == id) return;
+              setState(() => _typeId = id);
+              _reload();
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: sel ? kAccent : Colors.white.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: sel ? kAccent : Colors.white.withOpacity(0.07),
+                ),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: sel ? Colors.white : Colors.white60,
+                  fontWeight: sel ? FontWeight.w600 : FontWeight.normal,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final String notice = AppState.i.config.notice;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(AppState.i.config.appName),
-        actions: <Widget>[
-          IconButton(
-            tooltip: '搜索',
-            icon: const Icon(Icons.search_rounded),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const SearchPage()),
+    return Column(
+      children: <Widget>[
+        _catBar(),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _reload,
+            child: CustomScrollView(
+              controller: _sc,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: <Widget>[
+                if (_first && _loading)
+                  const SliverToBoxAdapter(child: LoadingView())
+                else if (_error != null && _items.isEmpty)
+                  SliverToBoxAdapter(
+                      child: ErrorView(message: _error!, onRetry: _reload))
+                else if (_items.isEmpty)
+                  const SliverToBoxAdapter(child: EmptyView(text: '这个分类暂无内容'))
+                else
+                  vodSliverGrid(_items, onTap: _open),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 26),
+                    child: Center(
+                      child: _loading && !_first
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(
+                              _page >= _pageCount
+                                  ? '共 ${_items.length} 条 · 已到底'
+                                  : '',
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.white24),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          await ConfigRepository.instance.refresh();
-          if (mounted) setState(() {});
-          await _reload();
-        },
-        child: CustomScrollView(
-          controller: _sc,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: <Widget>[
-            if (notice.trim().isNotEmpty)
-              SliverToBoxAdapter(
-                child: Container(
-                  margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: kAccent.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: kAccent.withOpacity(0.25)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const Icon(Icons.campaign_outlined,
-                          size: 16, color: kAccent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          notice,
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.white70, height: 1.4),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(14, 6, 14, 0),
-                child: Row(
-                  children: <Widget>[
-                    Text(
-                      '最近更新',
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white),
-                    ),
-                    Spacer(),
-                    Text(
-                      '下拉可刷新配置',
-                      style: TextStyle(fontSize: 11, color: Colors.white24),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (_first && _loading)
-              const SliverToBoxAdapter(child: LoadingView())
-            else if (_error != null && _items.isEmpty)
-              SliverToBoxAdapter(
-                  child: ErrorView(message: _error!, onRetry: _reload))
-            else if (_items.isEmpty)
-              const SliverToBoxAdapter(child: EmptyView(text: '暂无内容'))
-            else
-              vodSliverGrid(_items, onTap: _openDetail),
-            SliverToBoxAdapter(
-              child: _loading && !_first
-                  ? const LoadingView(text: '加载更多…')
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: 24, top: 6),
-                      child: Center(
-                        child: Text(
-                          _page >= _pageCount
-                              ? '— 已经到底了 · 线路 ${AppState.i.site.name} —'
-                              : '',
-                          style: const TextStyle(
-                              fontSize: 11, color: Colors.white24),
-                        ),
-                      ),
-                    ),
-            ),
-          ],
         ),
-      ),
+      ],
     );
   }
 }
 
+/// 我的
 class MinePage extends StatefulWidget {
   const MinePage({super.key});
 
@@ -342,7 +566,7 @@ class _MinePageState extends State<MinePage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '线路：${AppState.i.site.name} · ${AppState.i.configStatus}',
+                        '${AppState.i.siteCount} 个资源站 · ${AppState.i.configStatus}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -358,19 +582,18 @@ class _MinePageState extends State<MinePage> {
           Row(
             children: <Widget>[
               Expanded(
-                child: _statCard('收藏', '$_favCount', Icons.favorite_border,
-                    _openFavorites),
+                child: _statCard(
+                    '收藏', '$_favCount', Icons.favorite_border, _openFavorites),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child:
-                    _statCard('历史', '$_hisCount', Icons.history_rounded, _openHistory),
+                child: _statCard(
+                    '历史', '$_hisCount', Icons.history_rounded, _openHistory),
               ),
             ],
           ),
           const SizedBox(height: 22),
-          _tile(Icons.swap_horiz_rounded, '资源线路', AppState.i.site.name, _pickSite),
-          _tile(Icons.tune_rounded, '设置与更新', '远程配置 · 检查更新', _openSettings),
+          _tile(Icons.tune_rounded, '设置与更新', '检查更新 · 清除记录', _openSettings),
           _tile(Icons.info_outline, '关于', 'v${Env.appVersion}', _about),
         ],
       ),
@@ -429,12 +652,13 @@ class _MinePageState extends State<MinePage> {
     );
   }
 
-  Widget _tile(IconData icon, String title, String subtitle, VoidCallback onTap) {
+  Widget _tile(
+      IconData icon, String title, String subtitle, VoidCallback onTap) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
       leading: Icon(icon, size: 22, color: Colors.white70),
-      title: Text(title,
-          style: const TextStyle(fontSize: 14, color: Colors.white)),
+      title:
+          Text(title, style: const TextStyle(fontSize: 14, color: Colors.white)),
       subtitle: Text(subtitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -444,61 +668,13 @@ class _MinePageState extends State<MinePage> {
     );
   }
 
-  Future<void> _pickSite() async {
-    final sites = AppState.i.config.sites;
-    final int? picked = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: const Color(0xFF15171E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (BuildContext ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(18, 16, 18, 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('选择资源线路',
-                    style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white)),
-              ),
-            ),
-            for (int i = 0; i < sites.length; i++)
-              ListTile(
-                title: Text(sites[i].name,
-                    style: const TextStyle(fontSize: 14, color: Colors.white)),
-                subtitle: Text(sites[i].api,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        const TextStyle(fontSize: 10.5, color: Colors.white30)),
-                trailing: i == AppState.i.siteIndex
-                    ? const Icon(Icons.check_circle, color: kAccent)
-                    : null,
-                onTap: () => Navigator.of(ctx).pop(i),
-              ),
-            const SizedBox(height: 10),
-          ],
-        ),
-      ),
-    );
-    if (picked != null) {
-      AppState.i.setSite(picked);
-      await ConfigRepository.instance.saveSiteIndex(picked);
-      if (mounted) setState(() {});
-    }
-  }
-
   void _about() {
     showAboutDialog(
       context: context,
       applicationName: AppState.i.config.appName,
       applicationVersion: 'v${Env.appVersion}',
-      applicationLegalese: '基于苹果CMS V10 JSON 接口\n配置远程热更新 · Flutter',
+      applicationLegalese:
+          '苹果CMS V10 接口聚合客户端\n${AppState.i.siteCount} 个资源站 · 配置远程热更新',
     );
   }
 }

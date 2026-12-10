@@ -9,9 +9,10 @@ import '../widgets/common.dart';
 import 'player_page.dart';
 
 class DetailPage extends StatefulWidget {
-  const DetailPage({super.key, required this.vod});
+  const DetailPage({super.key, required this.vod, this.siteIndex = 0});
 
   final Vod vod;
+  final int siteIndex;
 
   @override
   State<DetailPage> createState() => _DetailPageState();
@@ -51,7 +52,7 @@ class _DetailPageState extends State<DetailPage> {
       _error = null;
     });
     try {
-      final d = await AppState.i.api.fetchDetail(widget.vod.id);
+      final d = await AppState.i.apiOf(widget.siteIndex).fetchDetail(widget.vod.id);
       if (!mounted) return;
       setState(() {
         _detail = d;
@@ -86,8 +87,8 @@ class _DetailPageState extends State<DetailPage> {
           sourceName: src.name,
           episodes: src.episodes,
           startIndex: epIndex,
-          headers: AppState.i.site.headers,
-          siteApi: AppState.i.site.api,
+          headers: AppState.i.siteOf(widget.siteIndex).playHeaders,
+          siteApi: AppState.i.siteOf(widget.siteIndex).api,
         ),
       ),
     );
@@ -110,7 +111,8 @@ class _DetailPageState extends State<DetailPage> {
               color: _fav ? kAccent2 : Colors.white,
             ),
             onPressed: () async {
-              final bool now = await Store.toggleFavorite(vad);
+              final bool now = await Store.toggleFavorite(
+                  vad.withSite(AppState.i.siteOf(widget.siteIndex).api));
               if (mounted) {
                 setState(() => _fav = now);
                 toast(context, now ? '已加入收藏' : '已取消收藏');

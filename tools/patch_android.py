@@ -19,7 +19,7 @@ ROOT = pathlib.Path(".").resolve()
 ANDROID = ROOT / "android"
 APP_DIR = ANDROID / "app"
 
-APP_LABEL = "微米影视"
+APP_LABEL = "影视聚合"
 MIN_SDK = 23
 
 
@@ -77,6 +77,18 @@ def patch_manifest() -> None:
     if re.search(r'android:label="[^"]*"', t):
         t = re.sub(r'android:label="[^"]*"', f'android:label="{APP_LABEL}"', t, count=1)
         print(f"[patch] 应用名 -> {APP_LABEL}")
+
+    # 4) 关闭 Impeller：Flutter 3.24 在 Android 默认开启，
+    #    部分机型上会让 video_player 只出声音/黑屏或一直不加载
+    if "EnableImpeller" not in t:
+        t = re.sub(
+            r"(<application[^>]*>)",
+            r'\1\n        <meta-data android:name="io.flutter.embedding.android.EnableImpeller" '
+            r'android:value="false" />',
+            t,
+            count=1,
+        )
+        print("[patch] 已关闭 Impeller（修复视频黑屏 / 卡加载）")
 
     man.write_text(t, encoding="utf-8")
 

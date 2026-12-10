@@ -66,7 +66,9 @@ class ApiClient {
       throw ApiException('接口返回 HTTP ${res.statusCode}');
     }
 
-    final body = utf8.decode(res.bodyBytes, allowMalformed: true).trim();
+    var body = utf8.decode(res.bodyBytes, allowMalformed: true);
+    if (body.startsWith('\uFEFF')) body = body.substring(1);
+    body = body.trim();
     if (body.isEmpty) throw ApiException('接口返回空内容');
     if (!body.startsWith('{') && !body.startsWith('[')) {
       throw ApiException('接口返回的不是 JSON，请确认填的是 JSON 接口地址');
@@ -125,6 +127,21 @@ class ApiClient {
       total: asInt(json['total']),
       classes: classes,
     );
+  }
+
+  /// 分类列表：**只有 ac=list 才返回 class 字段**（ac=detail 的响应里没有 class）
+  Future<List<VodClass>> fetchClasses() async {
+    final json = await _getJson(<String, String>{'ac': 'list'});
+    final out = <VodClass>[];
+    final raw = json['class'];
+    if (raw is List) {
+      for (final e in raw) {
+        if (e is Map) {
+          out.add(VodClass.fromJson(Map<String, dynamic>.from(e)));
+        }
+      }
+    }
+    return out;
   }
 
   /// 详情：ac=detail&ids=影片ID

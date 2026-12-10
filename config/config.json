@@ -1,34 +1,34 @@
-﻿{
-  "app_name": "微米影视",
-  "notice": "本APP仅聚合公开采集的接口数据，不存储任何视频文件；线路失效请到「我的-资源线路」切换。",
+{
+  "app_name": "影视聚合",
+  "notice": "本APP只做接口聚合展示，不存储任何视频文件；某条线路失效时切到另一个资源站即可。",
   "sites": [
     {
-      "name": "微米资源①",
-      "api": "https://api.weimi11.xyz/api.php/provide/vod/",
-      "xml": "https://api.weimi11.xyz/api.php/provide/vod/at/xml/",
-      "headers": {
-        "Referer": "https://api.weimi11.xyz/"
-      },
+      "name": "如意资源",
+      "api": "https://xyezy.com/api.php/provide/vod/",
+      "xml": "https://xyezy.com/api.php/provide/vod/at/xml/",
+      "headers": {},
+      "play_headers": {},
       "enabled": true
     },
     {
-      "name": "微米资源②(备用)",
+      "name": "维秘资源",
       "api": "https://api.weimi11.xyz/api.php/provide/vod/",
-      "xml": "",
+      "xml": "https://api.weimi11.xyz/api.php/provide/vod/at/xml/",
       "headers": {},
-      "enabled": false
+      "play_headers": {},
+      "enabled": true
     }
   ],
   "player": {
     "auto_play": true,
     "default_speed": 1.0
   },
-  "hot_keywords": ["韩国", "主播", "人妻", "剧情", "制服", "熟女", "换脸"],
+  "hot_keywords": ["人妻", "主播", "熟女", "制服", "校园", "换脸", "无码"],
   "update": {
     "version_code": 1,
     "version_name": "1.0.0",
     "apk_url": "https://github.com/tank9999999999/weimi-tv/releases/latest",
     "force": false,
-    "changelog": "首个版本：首页推荐、分类、搜索、收藏、历史、倍速播放、远程配置热更新。"
+    "changelog": "多资源站聚合：顶部 首页 / 如意资源 / 维秘资源 三栏，二级分类，播放器修复"
   }
 }

@@ -6,13 +6,20 @@ import '../core/models.dart';
 import '../widgets/common.dart';
 import 'detail_page.dart';
 
-/// 通用列表页：按分类 / 关键词分页加载
+/// 通用列表页：指定资源站 + 分类 / 关键词分页加载
 class ListPage extends StatefulWidget {
-  const ListPage({super.key, required this.title, this.typeId, this.keyword});
+  const ListPage({
+    super.key,
+    required this.title,
+    this.typeId,
+    this.keyword,
+    this.siteIndex = 0,
+  });
 
   final String title;
   final int? typeId;
   final String? keyword;
+  final int siteIndex;
 
   @override
   State<ListPage> createState() => _ListPageState();
@@ -26,6 +33,8 @@ class _ListPageState extends State<ListPage> {
   String? _error;
   int _page = 1;
   int _pageCount = 1;
+
+  ApiClient get _api => AppState.i.apiOf(widget.siteIndex);
 
   @override
   void initState() {
@@ -56,7 +65,7 @@ class _ListPageState extends State<ListPage> {
       _page = 1;
     });
     try {
-      final res = await AppState.i.api.fetchPage(
+      final res = await _api.fetchPage(
         typeId: widget.typeId,
         keyword: widget.keyword,
         page: 1,
@@ -94,7 +103,7 @@ class _ListPageState extends State<ListPage> {
     setState(() => _loading = true);
     try {
       final int next = _page + 1;
-      final res = await AppState.i.api.fetchPage(
+      final res = await _api.fetchPage(
         typeId: widget.typeId,
         keyword: widget.keyword,
         page: next,
@@ -134,7 +143,10 @@ class _ListPageState extends State<ListPage> {
               vodSliverGrid(
                 _items,
                 onTap: (Vod v) => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => DetailPage(vod: v)),
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        DetailPage(vod: v, siteIndex: widget.siteIndex),
+                  ),
                 ),
               ),
             SliverToBoxAdapter(

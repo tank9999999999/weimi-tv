@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/config.dart';
 import '../core/models.dart';
 import '../core/storage.dart';
 import '../core/theme.dart';
@@ -51,7 +52,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
                         onTap: (Vod v) async {
                           await Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                                builder: (_) => DetailPage(vod: v)),
+                                builder: (_) => DetailPage(
+                                      vod: v,
+                                      siteIndex:
+                                          AppState.i.indexOfApi(v.siteApi),
+                                    )),
                           );
                           _load();
                         },
@@ -139,7 +144,9 @@ class _HistoryPageState extends State<HistoryPage> {
                                 area: '',
                                 score: '',
                                 updated: '',
+                                siteApi: e.siteApi,
                               ),
+                              siteIndex: AppState.i.indexOfApi(e.siteApi),
                             ),
                           ),
                         );

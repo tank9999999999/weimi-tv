@@ -33,10 +33,15 @@ class _CategoryPageState extends State<CategoryPage> {
       _error = null;
     });
     try {
-      final res = await AppState.i.api.fetchPage(page: 1, limit: 6);
+      // 关键：只有 ac=list 才返回 class 字段，ac=detail 不带分类
+      List<VodClass> classes = await AppState.i.api.fetchClasses();
+      if (classes.isEmpty) {
+        final res = await AppState.i.api.fetchPage(page: 1, limit: 6);
+        classes = res.classes;
+      }
       if (!mounted) return;
       setState(() {
-        _classes = res.classes;
+        _classes = classes;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -107,7 +112,12 @@ class _CategoryPageState extends State<CategoryPage> {
           ? const LoadingView()
           : (_error != null
               ? ErrorView(message: _error!, onRetry: _load)
-              : ListView(
+              : (_classes.isEmpty
+                  ? ErrorView(
+                      message: '接口没有返回分类数据\n试试「我的 → 资源线路」切换线路，或点下面重试',
+                      onRetry: _load,
+                    )
+                  : ListView(
                   padding: const EdgeInsets.fromLTRB(14, 4, 14, 30),
                   children: <Widget>[
                     for (final g in _grouped()) ...<Widget>[
@@ -180,7 +190,7 @@ class _CategoryPageState extends State<CategoryPage> {
                       ),
                     ],
                   ],
-                )),
+                ))),
     );
   }
 }

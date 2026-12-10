@@ -18,9 +18,12 @@ function Replace-Things($path) {
     }
     $raw = Get-Content -Path $path -Raw -Encoding UTF8
     $new = $raw.Replace('GH_USER', $GhUser).Replace('GH_REPO', $GhRepo)
-    if ($Branch -ne 'main') {
-        $new = $new.Replace("ghBranch = 'main'", "ghBranch = '$Branch'")
-    }
+    # 文件里已经写成具体用户名时也能改（正则兜底）
+    $new = [regex]::Replace($new, "ghUser\s*=\s*'[^']*'", "ghUser = '$GhUser'")
+    $new = [regex]::Replace($new, "ghRepo\s*=\s*'[^']*'", "ghRepo = '$GhRepo'")
+    $new = [regex]::Replace($new, "ghBranch\s*=\s*'[^']*'", "ghBranch = '$Branch'")
+    # config.json 里的 releases 链接
+    $new = [regex]::Replace($new, 'github\.com/[^/]+/[^/]+/releases', "github.com/$GhUser/$GhRepo/releases")
     if ($new -ne $raw) {
         Set-Content -Path $path -Value $new -Encoding UTF8 -NoNewline
         Write-Host "已更新：$path" -ForegroundColor Green

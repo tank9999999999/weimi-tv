@@ -106,8 +106,11 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!mounted) return;
 
     final PlayEpisode ep = widget.episodes[index];
+    final bool isHls = ep.url.toLowerCase().contains('.m3u8');
     final VideoPlayerController c = VideoPlayerController.networkUrl(
       Uri.parse(ep.url),
+      // 显式声明 HLS，避免 ExoPlayer 靠 URL 后缀猜错 → 永远加载不出来
+      formatHint: isHls ? VideoFormat.hls : VideoFormat.unknown,
       httpHeaders: <String, String>{
         'User-Agent': Env.ua,
         ...widget.headers,
@@ -115,13 +118,20 @@ class _PlayerPageState extends State<PlayerPage> {
     );
     _vc = c;
     try {
-      await c.initialize();
+      await c.initialize().timeout(const Duration(seconds: 25));
       if (!mounted || _vc != c) return;
       c.addListener(_onTick);
       await c.setPlaybackSpeed(_speed);
       setState(() => _ready = true);
       if (restore) await _restorePos(ep.url);
       await c.play();
+    } on TimeoutException {
+      if (!mounted || _vc != c) return;
+      setState(() {
+        _err = '视频加载超时（25 秒无响应）\n'
+            '大概率是这个播放域名你当前网络连不上，点「复制地址」用别的播放器试一下，或换一集/换资源站';
+        _ready = false;
+      });
     } catch (e) {
       if (!mounted || _vc != c) return;
       setState(() {
@@ -129,6 +139,18 @@ class _PlayerPageState extends State<PlayerPage> {
         _ready = false;
       });
     }
+  }
+
+  Future<void> _copyUrl() async {
+    if (widget.episodes.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: widget.episodes[_index].url));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('播放地址已复制，可用外部播放器打开验证'),
+        duration: Duration(milliseconds: 1800),
+      ),
+    );
   }
 
   Future<void> _restorePos(String url) async {
@@ -475,17 +497,22 @@ class _PlayerPageState extends State<PlayerPage> {
                 style: const TextStyle(fontSize: 12, color: Colors.white54),
               ),
               const SizedBox(height: 14),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
                 children: <Widget>[
                   OutlinedButton(
                     onPressed: () => _init(_index, restore: true),
                     child: const Text('重试'),
                   ),
-                  const SizedBox(width: 10),
                   OutlinedButton(
                     onPressed: _pickEpisode,
                     child: const Text('换一集'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _copyUrl,
+                    child: const Text('复制地址'),
                   ),
                 ],
               ),
@@ -494,11 +521,25 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       );
     } else if (!_ready || c == null) {
-      inner = const Center(
-        child: SizedBox(
-          width: 30,
-          height: 30,
-          child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white54),
+      inner = Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const SizedBox(
+              width: 30,
+              height: 30,
+              child: CircularProgressIndicator(
+                  strokeWidth: 2.4, color: Colors.white54),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              widget.episodes[_index].url.toLowerCase().contains('.m3u8')
+                  ? '正在加载 HLS 视频…'
+                  : '正在加载视频…',
+              style: TextStyle(
+                  fontSize: 12, color: Colors.white.withOpacity(0.5)),
+            ),
+          ],
         ),
       );
     } else {

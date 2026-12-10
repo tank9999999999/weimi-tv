@@ -1,5 +1,4 @@
 /// 苹果CMS V10 JSON 接口的数据模型
-/// 字段来源：ac=list / ac=detail
 library;
 
 int asInt(dynamic v) {
@@ -27,6 +26,7 @@ class Vod {
     required this.area,
     required this.score,
     required this.updated,
+    this.siteApi = '',
   });
 
   final int id;
@@ -38,6 +38,9 @@ class Vod {
   final String area;
   final String score;
   final String updated;
+
+  /// 所属站点接口地址（收藏后能回到正确的站）
+  final String siteApi;
 
   factory Vod.fromJson(Map<String, dynamic> j) => Vod(
         id: asInt(j['vod_id']),
@@ -55,7 +58,20 @@ class Vod {
             : asStr(j['vod_pubdate']),
       );
 
-  Map<String, dynamic> toMap() => {
+  Vod withSite(String api) => Vod(
+        id: id,
+        name: name,
+        pic: pic,
+        remarks: remarks,
+        typeName: typeName,
+        year: year,
+        area: area,
+        score: score,
+        updated: updated,
+        siteApi: api,
+      );
+
+  Map<String, dynamic> toMap() => <String, dynamic>{
         'id': id,
         'name': name,
         'pic': pic,
@@ -65,6 +81,7 @@ class Vod {
         'area': area,
         'score': score,
         'updated': updated,
+        'siteApi': siteApi,
       };
 
   static Vod fromMap(Map<String, dynamic> m) => Vod(
@@ -77,6 +94,7 @@ class Vod {
         area: asStr(m['area']),
         score: asStr(m['score']),
         updated: asStr(m['updated']),
+        siteApi: asStr(m['siteApi']),
       );
 }
 
@@ -101,7 +119,7 @@ class PlayEpisode {
   final String url;
 }
 
-/// 一条播放线路（vod_play_from 里的一节）
+/// 一条播放线路
 class PlaySource {
   const PlaySource({required this.name, required this.episodes});
   final String name;
@@ -127,6 +145,14 @@ class VodPage {
   final List<VodClass> classes;
 
   bool get hasMore => page < pageCount;
+
+  static const VodPage empty = VodPage(
+    list: <Vod>[],
+    page: 1,
+    pageCount: 0,
+    total: 0,
+    classes: <VodClass>[],
+  );
 }
 
 /// 影片详情
@@ -167,12 +193,10 @@ class VodDetail {
       final raw = i < urls.length ? urls[i] : '';
       final eps = splitEpisodes(raw);
       if (eps.isEmpty) continue;
-      sources.add(
-        PlaySource(
-          name: fName.isEmpty ? '线路${i + 1}' : _prettyFrom(fName),
-          episodes: eps,
-        ),
-      );
+      sources.add(PlaySource(
+        name: fName.isEmpty ? '线路${i + 1}' : _prettyFrom(fName),
+        episodes: eps,
+      ));
     }
 
     return VodDetail(
@@ -192,7 +216,7 @@ class VodDetail {
     );
   }
 
-  /// "HD$http://xxx.m3u8#第2集$http://yyy.m3u8" -> [PlayEpisode, PlayEpisode]
+  /// "HD$http://xxx.m3u8#第2集$http://yyy.m3u8" -> [PlayEpisode, ...]
   static List<PlayEpisode> splitEpisodes(String raw) {
     final out = <PlayEpisode>[];
     if (raw.trim().isEmpty) return out;
@@ -209,15 +233,14 @@ class VodDetail {
       } else {
         name = item.substring(0, idx).trim();
         url = item.substring(idx + 1).trim();
-        // 兼容 name$url$url2 之类的畸形数据
         final extra = url.indexOf(r'$');
-        if (extra > 0 && url.substring(0, extra).startsWith('http') == false) {
+        if (extra > 0 && !url.substring(0, extra).startsWith('http')) {
           url = url.substring(0, extra);
         }
       }
       if (name.isEmpty) name = '第${i + 1}集';
       if (url.isEmpty) continue;
-      // 只保留能直接播放的直链；解析型地址（如 "qq$xxx"）需要解析器，跳过
+      // 只保留直链；解析型地址（需要解析接口）跳过
       if (!url.toLowerCase().startsWith('http')) continue;
       out.add(PlayEpisode(name: name, url: url));
     }
@@ -225,16 +248,11 @@ class VodDetail {
   }
 
   static String _prettyFrom(String from) {
-    const map = {
-      'videojs': '直连线路',
-      'm3u8': 'M3U8',
-      'mp4': 'MP4',
-      'kuaikan': '快看',
-      'qq': '腾讯解析',
-      'youku': '优酷解析',
-      'iqiyi': '爱奇艺解析',
-    };
-    return map[from.toLowerCase()] ?? from;
+    final String f = from.toLowerCase();
+    if (f.contains('m3u8')) return 'M3U8线路';
+    if (f == 'videojs') return '直连线路';
+    if (f == 'mp4') return 'MP4';
+    return from;
   }
 
   static String _stripHtml(String s) {

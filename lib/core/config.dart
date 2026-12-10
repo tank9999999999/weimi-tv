@@ -7,35 +7,46 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client.dart';
 import 'env.dart';
 
-/// 一条资源线路（对应一个苹果CMS接口）
+/// 一条资源线路（一个苹果CMS接口）
 class SiteConfig {
   const SiteConfig({
     required this.name,
     required this.api,
     this.xmlApi = '',
     this.headers = const <String, String>{},
+    this.playHeaders = const <String, String>{},
     this.enabled = true,
   });
 
   final String name;
   final String api;
   final String xmlApi;
+
+  /// 仅用于接口请求的 header
   final Map<String, String> headers;
+
+  /// 仅用于播放请求的 header（默认空，只带 UA）
+  final Map<String, String> playHeaders;
+
   final bool enabled;
 
   factory SiteConfig.fromJson(Map<String, dynamic> j) {
-    final h = <String, String>{};
-    final rawH = j['headers'];
-    if (rawH is Map) {
-      rawH.forEach((k, v) {
-        if (v != null) h[k.toString()] = v.toString();
-      });
+    Map<String, String> readMap(dynamic v) {
+      final out = <String, String>{};
+      if (v is Map) {
+        v.forEach((k, val) {
+          if (val != null) out[k.toString()] = val.toString();
+        });
+      }
+      return out;
     }
+
     return SiteConfig(
-      name: (j['name'] ?? '资源线路').toString(),
+      name: (j['name'] ?? '资源站').toString(),
       api: (j['api'] ?? '').toString(),
       xmlApi: (j['xml'] ?? '').toString(),
-      headers: h,
+      headers: readMap(j['headers']),
+      playHeaders: readMap(j['play_headers']),
       enabled: j['enabled'] == null ? true : j['enabled'] == true,
     );
   }
@@ -59,8 +70,9 @@ class UpdateInfo {
   bool get hasNew => versionCode > Env.versionCode && apkUrl.isNotEmpty;
 
   factory UpdateInfo.fromJson(Map<String, dynamic> j) => UpdateInfo(
-        versionCode: int.tryParse('${j['version_code'] ?? Env.versionCode}') ??
-            Env.versionCode,
+        versionCode:
+            int.tryParse('${j['version_code'] ?? Env.versionCode}') ??
+                Env.versionCode,
         versionName: '${j['version_name'] ?? ''}',
         apkUrl: '${j['apk_url'] ?? ''}',
         force: j['force'] == true,
@@ -78,7 +90,6 @@ class AppConfig {
     required this.hotKeywords,
     required this.autoPlay,
     required this.defaultSpeed,
-    required this.showTabBar,
   });
 
   final String appName;
@@ -88,30 +99,27 @@ class AppConfig {
   final List<String> hotKeywords;
   final bool autoPlay;
   final double defaultSpeed;
-  final bool showTabBar;
 
-  SiteConfig get primarySite =>
-      sites.isNotEmpty ? sites.first : AppConfig.fallback().sites.first;
-
-  /// 内置兜底配置：就算 GitHub 拉不到配置，APP 也能直接用
+  /// 内置兜底配置：GitHub 拉不到时也能直接用
   static AppConfig fallback() => const AppConfig(
-        appName: '微米影视',
-        notice: '欢迎使用；如遇线路失效，请在「我的 - 资源线路」里切换，或等待配置更新。',
+        appName: '影视聚合',
+        notice: '本APP只做接口聚合展示，不存储任何视频文件；某条线路失效时换另一个资源站即可。',
         sites: <SiteConfig>[
           SiteConfig(
-            name: '微米资源',
+            name: '如意资源',
+            api: 'https://xyezy.com/api.php/provide/vod/',
+            xmlApi: 'https://xyezy.com/api.php/provide/vod/at/xml/',
+          ),
+          SiteConfig(
+            name: '维秘资源',
             api: 'https://api.weimi11.xyz/api.php/provide/vod/',
             xmlApi: 'https://api.weimi11.xyz/api.php/provide/vod/at/xml/',
-            headers: <String, String>{
-              'Referer': 'https://api.weimi11.xyz/',
-            },
           ),
         ],
         update: UpdateInfo(),
-        hotKeywords: <String>['韩国', '主播', '人妻', '剧情', '制服'],
+        hotKeywords: <String>['强奸乱伦', '主播', '人妻', '剧情', '制服', '熟女'],
         autoPlay: true,
         defaultSpeed: 1.0,
-        showTabBar: true,
       );
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -125,11 +133,11 @@ class AppConfig {
         }
       }
     }
-    // 兼容极简配置：只写了一个 api 字段
     if (sites.isEmpty) {
       final single = (j['api'] ?? '').toString();
       if (single.trim().isNotEmpty) {
-        sites.add(SiteConfig(name: (j['name'] ?? '默认线路').toString(), api: single));
+        sites.add(SiteConfig(
+            name: (j['name'] ?? '默认线路').toString(), api: single));
       }
     }
     if (sites.isEmpty) return AppConfig.fallback();
@@ -147,7 +155,7 @@ class AppConfig {
     final player = j['player'];
 
     return AppConfig(
-      appName: (j['app_name'] ?? '微米影视').toString(),
+      appName: (j['app_name'] ?? '影视聚合').toString(),
       notice: (j['notice'] ?? '').toString(),
       sites: sites,
       update: rawUpdate is Map
@@ -158,7 +166,6 @@ class AppConfig {
       defaultSpeed: double.tryParse(
               '${player is Map ? (player['default_speed'] ?? 1.0) : 1.0}') ??
           1.0,
-      showTabBar: j['show_tab_bar'] != false,
     );
   }
 }
@@ -168,9 +175,9 @@ class ConfigRepository {
   ConfigRepository._();
   static final ConfigRepository instance = ConfigRepository._();
 
-  static const String _kCache = 'remote_config_v1';
-  static const String _kCacheAt = 'remote_config_at_v1';
-  static const String _kSiteIndex = 'site_index_v1';
+  static const String _kCache = 'remote_config_v2';
+  static const String _kCacheAt = 'remote_config_at_v2';
+  static const String _kSiteIndex = 'site_index_v2';
 
   AppConfig _config = AppConfig.fallback();
   String status = '内置配置';
@@ -178,7 +185,6 @@ class ConfigRepository {
 
   AppConfig get config => _config;
 
-  /// 先本地加载（不联网，保证秒开）
   Future<void> loadLocal() async {
     final p = await SharedPreferences.getInstance();
     final cache = p.getString(_kCache);
@@ -196,7 +202,6 @@ class ConfigRepository {
     }
   }
 
-  /// 从 GitHub 拉配置，任何一个镜像成功即写入缓存
   Future<bool> refresh() async {
     for (final url in Env.configUrls) {
       try {
@@ -208,11 +213,14 @@ class ConfigRepository {
           },
         ).timeout(const Duration(seconds: 8));
         if (res.statusCode != 200) continue;
-        final body = utf8.decode(res.bodyBytes, allowMalformed: true).trim();
+        // 去掉 UTF-8 BOM：Windows 编辑器（记事本/VS Code with BOM）保存的 JSON 带 BOM，
+        // 直接 startsWith('{') 会失败 → 远程配置永远拉不到
+        String body = utf8.decode(res.bodyBytes, allowMalformed: true);
+        if (body.startsWith('\uFEFF')) body = body.substring(1);
+        body = body.trim();
         if (!body.startsWith('{')) continue;
         final json = jsonDecode(body) as Map<String, dynamic>;
-        final cfg = AppConfig.fromJson(json);
-        _config = cfg;
+        _config = AppConfig.fromJson(json);
         fetchedAt = DateTime.now();
         status = '远程配置 · ${_fmt(fetchedAt!)}';
         final p = await SharedPreferences.getInstance();
@@ -244,7 +252,7 @@ class ConfigRepository {
   }
 }
 
-/// 全局运行时状态（线路切换等）
+/// 全局运行时状态
 class AppState extends ChangeNotifier {
   AppState._();
   static final AppState i = AppState._();
@@ -255,14 +263,32 @@ class AppState extends ChangeNotifier {
   List<String> hotKeywords = const <String>[];
   DateTime? configTime;
 
-  SiteConfig get site {
+  int get siteCount => config.sites.length;
+
+  SiteConfig siteOf(int i) {
     if (config.sites.isEmpty) return AppConfig.fallback().sites.first;
     final int n = config.sites.length;
-    final int i = siteIndex < 0 ? 0 : (siteIndex >= n ? n - 1 : siteIndex);
-    return config.sites[i];
+    final int k = i < 0 ? 0 : (i >= n ? n - 1 : i);
+    return config.sites[k];
   }
 
-  ApiClient get api => ApiClient(baseUrl: site.api, headers: site.headers);
+  /// 按索引取一个独立的接口客户端（两个站互不影响）
+  ApiClient apiOf(int i) {
+    final s = siteOf(i);
+    return ApiClient(baseUrl: s.api, headers: s.headers);
+  }
+
+  ApiClient get api => apiOf(siteIndex);
+
+  /// 从 api 地址反查站点索引（收藏/历史定位用）
+  int indexOfApi(String api) {
+    if (api.isEmpty) return siteIndex;
+    final String k = ApiClient.normalize(api);
+    for (var i = 0; i < config.sites.length; i++) {
+      if (ApiClient.normalize(config.sites[i].api) == k) return i;
+    }
+    return siteIndex;
+  }
 
   void applyConfig(AppConfig cfg, {String? status, DateTime? at}) {
     config = cfg;

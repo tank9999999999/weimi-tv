@@ -119,6 +119,7 @@ class VodPic extends StatelessWidget {
 Widget vodSliverGrid(
   List<Vod> items, {
   required void Function(Vod) onTap,
+  void Function(int index)? onTapIndex,
   int crossAxisCount = 3,
   EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(12, 12, 12, 12),
 }) {
@@ -134,7 +135,13 @@ Widget vodSliverGrid(
       delegate: SliverChildBuilderDelegate(
         (BuildContext ctx, int i) => VodCard(
           vod: items[i],
-          onTap: () => onTap(items[i]),
+          onTap: () {
+            if (onTapIndex != null) {
+              onTapIndex(i);
+            } else {
+              onTap(items[i]);
+            }
+          },
         ),
         childCount: items.length,
       ),

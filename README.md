@@ -1,11 +1,12 @@
-# 微米影视 · Flutter 影视 APP（苹果CMS V10 接口 / 零服务器 / GitHub 全托管）
+# 影视聚合 · Flutter 影视 APP（多资源站 / 苹果CMS V10 / 零服务器 / GitHub 全托管）
 
-一个可以直接用的影视 APP 壳子：接口、公告、线路、更新提示**全部由 GitHub 上的一个 JSON 控制**，改 JSON 就等于改 APP，不用重新打包、不用发版、不用服务器。
+一个可以直接用的影视 APP 壳子：接口、公告、资源站、更新提示**全部由 GitHub 上的一个 JSON 控制**，改 JSON 就等于改 APP，不用重新打包、不用发版、不用服务器。
 
-- 接口：苹果CMS V10 标准 JSON 接口（`ac=list` / `ac=detail`），也支持多线路并存
+- **多资源站聚合**：如意资源（`xyezy.com`）+ 维秘资源（`api.weimi11.xyz`），首页顶部三栏切换，各自带二级分类
+- 接口：苹果CMS V10 标准 JSON 接口（`ac=list` / `ac=detail`）
 - 打包：GitHub Actions 免费编译 APK，push 代码自动出包，打到 tag 自动发 Release
 - 热更：APP 启动时从 GitHub raw（含 3 个国内镜像）拉配置，失败自动回退到本地缓存 → 内置兜底
-- 播放：`video_player`（Android ExoPlayer / iOS AVPlayer）原生 HLS，支持倍速、全屏、断点续播、选集
+- 播放：`video_player`（ExoPlayer）原生 HLS，显式 `formatHint` + 25s 超时 + 断点续播 + 倍速 + 全屏；已关闭 Impeller 规避黑屏
 
 ---
 
@@ -80,28 +81,31 @@ push 之后进仓库 **Actions** 页：
 
 打开仓库 `config/config.json` 直接编辑，Commit 后**所有用户下次打开 APP 自动生效**。
 
-### 加一条新线路（接口挂了就靠这个救）
+### 加一条新资源站（接口挂了就靠这个救）
 
 ```json
 "sites": [
   {
-    "name": "微米资源①",
-    "api": "https://api.weimi11.xyz/api.php/provide/vod/",
-    "headers": { "Referer": "https://api.weimi11.xyz/" },
+    "name": "如意资源",
+    "api": "https://xyezy.com/api.php/provide/vod/",
+    "headers": {},
+    "play_headers": {},
     "enabled": true
   },
   {
-    "name": "备用线路A",
-    "api": "https://新接口域名/api.php/provide/vod/",
+    "name": "维秘资源",
+    "api": "https://api.weimi11.xyz/api.php/provide/vod/",
     "headers": {},
+    "play_headers": {},
     "enabled": true
   }
 ]
 ```
 
-- `api` 填苹果CMS的接口根地址即可，`?ac=list` 之类的参数不用写，APP 会自己拼
-- `enabled: false` 可以临时下架一条线路，不用删
-- 用户可在「我的 → 资源线路」里手动切线路
+- `api` 填苹果CMS接口根地址即可，`?ac=list` 之类参数不用写，APP 自己拼
+- `name` 直接决定首页顶部那一栏的标题，加一条就多一栏
+- `enabled: false` 临时下架（不用删）
+- `headers` 只作用于接口请求；`play_headers` 只作用于播放请求（默认都不带 Referer，避免被 CDN 判为盗链）
 
 ### 改公告
 
@@ -188,14 +192,14 @@ weimi-tv/
 │   │   ├── storage.dart          收藏 / 历史 / 倍速 本地存储
 │   │   └── theme.dart            暗色主题
 │   ├── pages/
-│   │   ├── home_page.dart        首页 + 底部导航 + 我的
-│   │   ├── category_page.dart    分类（自动读接口 class）
-│   │   ├── list_page.dart        分类列表 / 分页
-│   │   ├── search_page.dart      搜索
+│   │   ├── home_page.dart        顶部三栏（首页混合/如意/维秘）+ 二级分类 + 底部导航 + 我的
+│   │   ├── category_page.dart    独立分类页（已并入首页，保留备用）
+│   │   ├── list_page.dart        指定资源站的分类列表 / 分页
+│   │   ├── search_page.dart      两个站合并搜索
 │   │   ├── detail_page.dart      详情 + 选集 + 收藏
-│   │   ├── player_page.dart      播放器（倍速/全屏/选集/续播）
+│   │   ├── player_page.dart      播放器（HLS 识别/超时提示/倍速/全屏/续播）
 │   │   ├── favorites_page.dart   收藏 + 历史
-│   │   └── settings_page.dart    远程配置/线路/更新
+│   │   └── settings_page.dart    检查更新 / 清除记录
 │   └── widgets/common.dart       封面卡片 / 网格 / 状态视图
 ├── config/config.json            ★ 热更配置文件
 ├── .github/workflows/build-apk.yml
