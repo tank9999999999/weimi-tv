@@ -1,5 +1,6 @@
 name: Build APK
 
+# 只要 push 到 main 就自动打包 APK；打 tag（如 v1.0.0）会自动发布 Release
 on:
   push:
     branches: [main]
@@ -29,6 +30,8 @@ jobs:
           channel: stable
           cache: true
 
+      # 仓库里只放 Dart 代码，Android 工程由 flutter create 现生成，
+      # 避免手写 gradle 文件版本不匹配导致打包失败
       - name: Generate android shell
         run: |
           rm -rf android _shell
