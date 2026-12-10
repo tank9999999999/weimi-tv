@@ -1,0 +1,64 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+
+      - name: Generate android shell
+        run: |
+          rm -rf android _shell
+          flutter create --platforms=android --org com.weimi --project-name weimi_tv _shell
+          cp -r _shell/android ./android
+          cp _shell/.metadata ./.metadata || true
+          rm -rf _shell
+          python3 tools/patch_android.py
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release --no-tree-shake-icons
+
+      - name: Collect artifact
+        run: |
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-release.apk out/weimi-tv.apk
+          ls -lh out
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: weimi-tv-apk
+          path: out/weimi-tv.apk
+
+      - name: Publish Release (only on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/weimi-tv.apk
+          generate_release_notes: true
