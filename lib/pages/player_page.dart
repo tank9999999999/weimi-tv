@@ -107,15 +107,22 @@ class _PlayerPageState extends State<PlayerPage> {
 
     final PlayEpisode ep = widget.episodes[index];
     final bool isHls = ep.url.toLowerCase().contains('.m3u8');
-    final VideoPlayerController c = VideoPlayerController.networkUrl(
-      Uri.parse(ep.url),
-      // 显式声明 HLS，避免 ExoPlayer 靠 URL 后缀猜错 → 永远加载不出来
-      formatHint: isHls ? VideoFormat.hls : VideoFormat.unknown,
-      httpHeaders: <String, String>{
-        'User-Agent': Env.ua,
-        ...widget.headers,
-      },
-    );
+    final Map<String, String> hdrs = <String, String>{
+      'User-Agent': Env.ua,
+      ...widget.headers,
+    };
+    // m3u8 显式声明 HLS，避免 ExoPlayer 靠 URL 后缀猜错 → 一直加载不出来；
+    // 非 m3u8 地址不传 formatHint，交给 ExoPlayer 自动推断
+    final VideoPlayerController c = isHls
+        ? VideoPlayerController.networkUrl(
+            Uri.parse(ep.url),
+            formatHint: VideoFormat.hls,
+            httpHeaders: hdrs,
+          )
+        : VideoPlayerController.networkUrl(
+            Uri.parse(ep.url),
+            httpHeaders: hdrs,
+          );
     _vc = c;
     try {
       await c.initialize().timeout(const Duration(seconds: 25));
